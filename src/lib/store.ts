@@ -297,6 +297,24 @@ export const useStore = create<State & Actions>()(
         privacy: s.privacy,
         account: s.account,
       }),
+      // Merge settings objects key-by-key so fields added in newer versions get defaults.
+      merge: (persisted, current) => {
+        const p = (persisted ?? {}) as Partial<State>
+        const obj = <K extends 'prefs' | 'model' | 'personalization' | 'privacy' | 'account' | 'enabledModels'>(k: K) => ({
+          ...current[k],
+          ...(p[k] ?? {}),
+        })
+        return {
+          ...current,
+          ...p,
+          prefs: obj('prefs'),
+          model: obj('model'),
+          personalization: obj('personalization'),
+          privacy: obj('privacy'),
+          account: obj('account'),
+          enabledModels: obj('enabledModels'),
+        }
+      },
     },
   ),
 )

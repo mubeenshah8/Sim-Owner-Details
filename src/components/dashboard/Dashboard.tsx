@@ -21,7 +21,7 @@ import { useT } from '@/lib/i18n'
 import { modelById, PROVIDERS, formatTokens } from '@/config/models'
 import { cn } from '@/lib/utils'
 import type { ConceptId } from '@/config/concepts'
-import { Button, IconButton, Tooltip } from '@/components/ui'
+import { Button, IconButton, Input, Modal, Tooltip } from '@/components/ui'
 import { Sidebar, UserMenu } from './Sidebar'
 import { MessageView } from './Message'
 import { Composer } from './Composer'
@@ -33,13 +33,32 @@ import { AIMark, Wordmark } from './Brand'
 import { ChatOverrideCtx, Scope, useActiveConversation, useConcept } from './scope'
 import { SettingsView } from '@/components/settings/SettingsView'
 import { Toasts } from './Toasts'
+import { useLive, useModelLive } from '@/lib/live'
+import { auth } from '@/lib/api'
 
 /* ------------------------------------------------------------ Header */
+function useCurrentLive() {
+  const model = useStore((s) => s.model)
+  const endpoints = useStore((s) => s.customEndpoints)
+  const m = modelById(model.modelId)
+  return { m, live: useModelLive(m, endpoints) }
+}
+
 function DemoBadge() {
   const t = useT()
   const set = useStore((s) => s.openSettings)
+  const { m, live } = useCurrentLive()
+  if (live)
+    return (
+      <Tooltip content={`Connected — ${m.name} replies come from ${PROVIDERS[m.provider].name} (${m.apiModel}) through your server.`}>
+        <button onClick={() => set('api')} className="inline-flex h-6 items-center gap-1.5 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2 text-[0.6875rem] font-semibold text-emerald-700 dark:text-emerald-400">
+          <span className="size-1.5 rounded-full bg-emerald-500" />
+          <span className="hidden sm:inline">Live</span>
+        </button>
+      </Tooltip>
+    )
   return (
-    <Tooltip content="No API connected — replies are simulated locally. Click to configure.">
+    <Tooltip content={`No API key for ${PROVIDERS[m.provider].name} on the server — replies are simulated locally. Click to configure.`}>
       <button onClick={() => set('api')} className="inline-flex h-6 items-center gap-1.5 rounded-full border border-amber-500/30 bg-amber-500/10 px-2 text-[0.6875rem] font-semibold text-amber-600 dark:text-amber-400">
         <FlaskConical className="size-3" />
         <span className="hidden sm:inline">{t('demo')}</span>
@@ -237,8 +256,7 @@ function Thread() {
 function ChatArea() {
   const concept = useConcept()
   const conv = useActiveConversation()
-  const model = useStore((s) => s.model)
-  const m = modelById(model.modelId)
+  const { m, live } = useCurrentLive()
   const hasMessages = !!conv && conv.messages.length > 0
   const width =
     concept === 'parchment' ? 'max-w-[700px]' : concept === 'atelier' ? 'max-w-[820px]' : concept === 'prism' ? 'max-w-[800px]' : 'max-w-[768px]'
@@ -251,12 +269,20 @@ function ChatArea() {
           <div className={cn('mx-auto w-full px-3 pb-3 sm:px-6', width)}>
             <Composer />
             <p className={cn('mt-2 text-center text-[0.7188rem] text-subtle', concept === 'nebula' && 'font-mono text-[0.6562rem] tracking-wide')}>
-              {concept === 'atelier' ? (
+              {live ? (
+                concept === 'atelier' ? (
+                  <>
+                    {PROVIDERS[m.provider].name} · {m.apiModel} · live — AI can make mistakes, check important info
+                  </>
+                ) : (
+                  <>{m.name} can make mistakes. Check important info.</>
+                )
+              ) : concept === 'atelier' ? (
                 <>
                   {PROVIDERS[m.provider].name} · {m.name} · demo mode — responses are simulated, not real model output
                 </>
               ) : (
-                <>Demo mode — replies are simulated locally. Connect an API in Settings for real responses.</>
+                <>Demo mode — replies are simulated locally. Add an API key in Settings for real responses.</>
               )}
             </p>
           </div>
@@ -402,6 +428,44 @@ function Shell() {
   )
 }
 
+/* ------------------------------------------------------ Password gate */
+function PasswordGate() {
+  const locked = useLive((s) => s.locked)
+  const refresh = useLive((s) => s.refresh)
+  const [value, setValue] = useState('')
+  const [error, setError] = useState('')
+  const [busy, setBusy] = useState(false)
+  return (
+    <Modal open={locked} onOpenChange={() => {}} hideClose title="This site is password-protected" description="Enter the access password to chat with the connected AI models.">
+      <form
+        className="space-y-3 px-5 pt-3 pb-5"
+        onSubmit={async (e) => {
+          e.preventDefault()
+          setBusy(true)
+          auth.setPassword(value)
+          await refresh()
+          setBusy(false)
+          if (useLive.getState().locked) {
+            auth.setPassword('')
+            setError('Wrong password')
+          } else setValue('')
+        }}
+      >
+        <Input type="password" autoFocus autoComplete="current-password" placeholder="Password" value={value} onChange={(e) => (setValue(e.target.value), setError(''))} aria-label="Password" />
+        {error && <p className="text-[0.8125rem] text-danger">{error}</p>}
+        <div className="flex justify-between gap-2">
+          <Button type="button" variant="ghost" onClick={() => useLive.setState({ locked: false, backend: 'offline' })}>
+            Continue in demo mode
+          </Button>
+          <Button type="submit" disabled={!value || busy}>
+            {busy ? 'Checking…' : 'Unlock'}
+          </Button>
+        </div>
+      </form>
+    </Modal>
+  )
+}
+
 /* ------------------------------------------------- Keyboard shortcuts */
 function useShortcuts(enabled: boolean) {
   useEffect(() => {
@@ -458,6 +522,9 @@ export function Dashboard({
   chatId?: string
 }) {
   useShortcuts(interactive)
+  useEffect(() => {
+    if (interactive) useLive.getState().refresh()
+  }, [interactive])
   return (
     <Scope concept={concept} className={cn('h-full w-full', className)} forceMode={mode}>
       <ChatOverrideCtx.Provider value={chatId ?? null}>
@@ -468,6 +535,7 @@ export function Dashboard({
           <ModelSettingsDialog />
           <ShareDialog />
           <SearchDialog />
+          <PasswordGate />
           <Toasts />
         </>
       )}

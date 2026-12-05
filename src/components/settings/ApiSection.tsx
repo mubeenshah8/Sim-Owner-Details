@@ -1,13 +1,12 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { AlertTriangle, CheckCircle2, Eye, EyeOff, KeyRound, Loader2, Plus, PlugZap, Server, ShieldCheck, Trash2, XCircle } from 'lucide-react'
-import { api, type ProviderStatus } from '@/lib/api'
+import { api, auth, type ProviderStatus } from '@/lib/api'
+import { useLive, type Backend } from '@/lib/live'
 import { useStore } from '@/lib/store'
 import { MODELS, PROVIDERS } from '@/config/models'
 import { cn, uid } from '@/lib/utils'
 import { Badge, Button, Input } from '@/components/ui'
 import { Card, SectionTitle } from './parts'
-
-type Backend = 'checking' | 'online' | 'offline'
 
 function KeyField({ onSubmit, disabled, placeholder }: { onSubmit: (k: string) => Promise<void>; disabled: boolean; placeholder: string }) {
   const [value, setValue] = useState('')
@@ -38,7 +37,7 @@ function KeyField({ onSubmit, disabled, placeholder }: { onSubmit: (k: string) =
           disabled={disabled}
           value={value}
           onChange={(e) => setValue(e.target.value)}
-          placeholder={disabled ? 'Start the server to add a key' : placeholder}
+          placeholder={disabled ? 'Unavailable — see the notice above' : placeholder}
           className="pr-10 pl-9 font-mono text-[0.8125rem]"
           aria-label="API key"
         />
@@ -74,8 +73,10 @@ function ProviderCard({
   placeholder,
   status,
   backend,
+  canEdit,
   refresh,
   baseUrlField,
+  modelField,
 }: {
   id: string
   name: string
@@ -83,8 +84,10 @@ function ProviderCard({
   placeholder: string
   status?: ProviderStatus
   backend: Backend
+  canEdit: boolean
   refresh: () => void
   baseUrlField?: string
+  modelField?: string
 }) {
   const toast = useStore((s) => s.toast)
   const [testing, setTesting] = useState(false)
@@ -110,8 +113,8 @@ function ProviderCard({
         {status?.configured ? (
           <div className="flex flex-wrap items-center gap-2 rounded-ui border border-line bg-surface px-3 py-2">
             <ShieldCheck className="size-4 text-success" />
-            <span className="text-[0.7812rem] text-muted">Key stored on server</span>
-            <span className="font-mono text-[0.75rem] text-fg">{status.hint}</span>
+            <span className="text-[0.7812rem] text-muted">{status.source === 'env' ? 'Key set by server environment variable' : 'Key stored on server'}</span>
+            {status.hint && <span className="font-mono text-[0.75rem] text-fg">{status.hint}</span>}
             {status.lastTest && (
               <span className={cn('flex items-center gap-1 text-[0.75rem]', status.lastTest.ok ? 'text-success' : 'text-danger')}>
                 {status.lastTest.ok ? <CheckCircle2 className="size-3.5" /> : <XCircle className="size-3.5" />}
@@ -122,11 +125,11 @@ function ProviderCard({
           </div>
         ) : (
           <KeyField
-            disabled={backend !== 'online'}
+            disabled={!canEdit}
             placeholder={placeholder}
             onSubmit={async (k) => {
               try {
-                await api.saveKey(id, k, baseUrlField)
+                await api.saveKey(id, k, baseUrlField, modelField)
                 toast(`${name} key saved on server`, 'success')
                 refresh()
               } catch (e) {
@@ -138,7 +141,7 @@ function ProviderCard({
         <div className="flex flex-wrap gap-2">
           <Button
             variant="outline"
-            disabled={backend !== 'online' || !status?.configured || testing}
+            disabled={!canEdit || !status?.configured || testing}
             onClick={async () => {
               setTesting(true)
               try {
@@ -154,7 +157,7 @@ function ProviderCard({
           >
             {testing ? <Loader2 className="size-3.5 animate-spin" /> : <PlugZap className="size-3.5" />} Test connection
           </Button>
-          {status?.configured && (
+          {status?.configured && canEdit && status.source !== 'env' && (
             <Button
               variant="ghost"
               onClick={async () => {
@@ -190,60 +193,100 @@ function useUsage() {
   }, [])
 }
 
+function AdminTokenForm({ refresh }: { refresh: () => Promise<void> }) {
+  const [value, setValue] = useState('')
+  const toast = useStore((s) => s.toast)
+  return (
+    <form
+      className="mt-3 flex gap-2"
+      onSubmit={async (e) => {
+        e.preventDefault()
+        auth.setAdminToken(value.trim())
+        await refresh()
+        if (useLive.getState().canManageKeys) {
+          toast('Admin access granted for this tab', 'success')
+          setValue('')
+        } else {
+          auth.setAdminToken('')
+          toast('Admin token rejected', 'error')
+        }
+      }}
+    >
+      <Input type="password" autoComplete="off" placeholder="ADMIN_TOKEN" value={value} onChange={(e) => setValue(e.target.value)} aria-label="Admin token" className="font-mono text-[0.8125rem]" />
+      <Button type="submit" variant="secondary" size="md" disabled={!value.trim()}>
+        Unlock
+      </Button>
+    </form>
+  )
+}
+
 export function ApiSection() {
-  const [backend, setBackend] = useState<Backend>('checking')
-  const [statuses, setStatuses] = useState<Record<string, ProviderStatus>>({})
+  const backend = useLive((s) => s.backend)
+  const statuses = useLive((s) => s.providers)
+  const canManageKeys = useLive((s) => s.canManageKeys)
+  const adminTokenEnabled = useLive((s) => s.adminTokenEnabled)
+  const refresh = useLive((s) => s.refresh)
+  const canEdit = backend === 'online' && canManageKeys
   const endpoints = useStore((s) => s.customEndpoints)
   const set = useStore((s) => s.set)
   const toast = useStore((s) => s.toast)
   const [form, setForm] = useState({ name: '', baseUrl: '', model: '' })
   const usage = useUsage()
   const max = Math.max(...usage.days.map((d) => d.k))
+  const anyLive = Object.values(statuses).some((x) => x.configured)
 
-  const refresh = useCallback(async () => {
-    try {
-      await api.health()
-      setStatuses(await api.providers())
-      setBackend('online')
-    } catch {
-      setBackend('offline')
-    }
-  }, [])
   useEffect(() => {
     refresh()
   }, [refresh])
 
   return (
     <div className="space-y-8">
-      <SectionTitle title="API & Integrations" desc="Connect model providers. Keys are sent to your server once and never stored in the browser." />
+      <SectionTitle title="API & Integrations" desc="Connect model providers. Keys stay on your server and are never stored in the browser." />
 
       <div
         className={cn(
           'flex items-start gap-3 rounded-card border p-4',
-          backend === 'online' ? 'border-emerald-500/30 bg-emerald-500/8' : 'border-amber-500/30 bg-amber-500/8',
+          backend === 'online' && anyLive ? 'border-emerald-500/30 bg-emerald-500/8' : 'border-amber-500/30 bg-amber-500/8',
         )}
       >
         {backend === 'checking' ? (
           <Loader2 className="mt-0.5 size-5 animate-spin text-muted" />
         ) : backend === 'online' ? (
-          <Server className="mt-0.5 size-5 text-emerald-600 dark:text-emerald-400" />
+          <Server className={cn('mt-0.5 size-5', anyLive ? 'text-emerald-600 dark:text-emerald-400' : 'text-amber-600 dark:text-amber-400')} />
         ) : (
           <AlertTriangle className="mt-0.5 size-5 text-amber-600 dark:text-amber-400" />
         )}
         <div className="min-w-0 flex-1 text-[0.8125rem]">
           <div className="font-semibold text-fg">
-            {backend === 'checking' ? 'Checking configuration server…' : backend === 'online' ? 'Configuration server connected' : 'Demo mode — no configuration server'}
+            {backend === 'checking'
+              ? 'Checking server…'
+              : backend === 'online'
+                ? anyLive
+                  ? 'Live — chat uses your connected providers'
+                  : 'Server connected — add a key to go live'
+                : 'Demo mode — no server'}
           </div>
           <p className="mt-0.5 leading-relaxed text-muted">
             {backend === 'online' ? (
-              'Keys are held server-side and only a masked hint is returned. Chat still uses the demo engine until you wire /api/chat to a provider.'
+              canManageKeys ? (
+                'Models whose provider has a key reply for real; the others stay in clearly labelled demo mode. Only a masked hint of each key is ever shown.'
+              ) : adminTokenEnabled ? (
+                'Enter the admin token to add or change keys from this page.'
+              ) : (
+                <>
+                  Keys on this deployed site are managed with environment variables (<code className="rounded bg-hover px-1 font-mono text-[0.75rem]">ANTHROPIC_API_KEY</code>,{' '}
+                  <code className="rounded bg-hover px-1 font-mono text-[0.75rem]">OPENAI_API_KEY</code>, <code className="rounded bg-hover px-1 font-mono text-[0.75rem]">GEMINI_API_KEY</code>). Set{' '}
+                  <code className="rounded bg-hover px-1 font-mono text-[0.75rem]">ADMIN_TOKEN</code> to manage them here instead.
+                </>
+              )
             ) : (
               <>
-                Key fields are disabled so nothing sensitive is ever kept in this page. Run <code className="rounded bg-hover px-1 font-mono text-[0.75rem]">npm run server</code> alongside{' '}
-                <code className="rounded bg-hover px-1 font-mono text-[0.75rem]">npm run dev</code> to enable secure, server-side key storage.
+                Replies are simulated and key fields are disabled. Run <code className="rounded bg-hover px-1 font-mono text-[0.75rem]">npm run build && npm start</code> (or{' '}
+                <code className="rounded bg-hover px-1 font-mono text-[0.75rem]">npm run server</code> next to <code className="rounded bg-hover px-1 font-mono text-[0.75rem]">npm run dev</code>) to connect real models.
               </>
             )}
           </p>
+          {backend === 'online' && !canManageKeys && adminTokenEnabled && <AdminTokenForm refresh={refresh} />}
         </div>
         <Button variant="outline" size="xs" onClick={refresh}>
           Retry
@@ -251,15 +294,27 @@ export function ApiSection() {
       </div>
 
       <div className="grid gap-3">
-        <ProviderCard id="openai" name="OpenAI" color={PROVIDERS.openai.color} placeholder="sk-…" status={statuses.openai} backend={backend} refresh={refresh} />
-        <ProviderCard id="anthropic" name="Anthropic" color={PROVIDERS.anthropic.color} placeholder="sk-ant-…" status={statuses.anthropic} backend={backend} refresh={refresh} />
-        <ProviderCard id="google" name="Google Gemini" color={PROVIDERS.google.color} placeholder="AIza…" status={statuses.google} backend={backend} refresh={refresh} />
+        <ProviderCard id="openai" name="OpenAI" color={PROVIDERS.openai.color} placeholder="sk-…" status={statuses.openai} backend={backend} canEdit={canEdit} refresh={refresh} />
+        <ProviderCard id="anthropic" name="Anthropic" color={PROVIDERS.anthropic.color} placeholder="sk-ant-…" status={statuses.anthropic} backend={backend} canEdit={canEdit} refresh={refresh} />
+        <ProviderCard id="google" name="Google Gemini" color={PROVIDERS.google.color} placeholder="AIza…" status={statuses.google} backend={backend} canEdit={canEdit} refresh={refresh} />
       </div>
 
       <div>
         <h3 className="mb-1 text-[0.875rem] font-semibold text-fg">Custom compatible endpoints</h3>
-        <p className="mb-3 text-[0.7812rem] text-muted">Any OpenAI-compatible API (vLLM, Ollama, LM Studio, gateways).</p>
+        <p className="mb-3 text-[0.7812rem] text-muted">Any OpenAI-compatible API (OpenRouter, Groq, Ollama, vLLM, LM Studio…). The first one with a saved key powers “Custom Model” in the model picker.</p>
         <div className="space-y-3">
+          {statuses.custom?.configured && (
+            <ProviderCard
+              id="custom"
+              name={`Server endpoint${statuses.custom.model ? ` · ${statuses.custom.model}` : ''}`}
+              color={PROVIDERS.custom.color}
+              placeholder=""
+              status={statuses.custom}
+              backend={backend}
+              canEdit={canEdit}
+              refresh={refresh}
+            />
+          )}
           {endpoints.map((e) => (
             <ProviderCard
               key={e.id}
@@ -269,8 +324,10 @@ export function ApiSection() {
               placeholder="Key (optional for local servers)"
               status={statuses[e.id]}
               backend={backend}
+              canEdit={canEdit}
               refresh={refresh}
               baseUrlField={e.baseUrl}
+              modelField={e.model}
             />
           ))}
           <Card className="p-4">
@@ -278,8 +335,8 @@ export function ApiSection() {
               className="grid gap-2 sm:grid-cols-[1fr_1.4fr_1fr_auto]"
               onSubmit={(e) => {
                 e.preventDefault()
-                if (!form.name.trim() || !/^https?:\/\//.test(form.baseUrl)) {
-                  toast('Add a name and a valid http(s) base URL', 'error')
+                if (!form.name.trim() || !/^https?:\/\//.test(form.baseUrl) || !form.model.trim()) {
+                  toast('Add a name, a valid http(s) base URL and a model id', 'error')
                   return
                 }
                 set({ customEndpoints: [...endpoints, { id: 'custom-' + uid().slice(0, 6), ...form }] })
@@ -301,7 +358,10 @@ export function ApiSection() {
                     <span className="font-medium text-fg">{e.name}</span>
                     <span className="truncate font-mono text-muted">{e.baseUrl}</span>
                     <span className="font-mono text-subtle">{e.model}</span>
-                    <button className="ml-auto text-subtle hover:text-danger" aria-label={`Remove ${e.name}`} onClick={() => set({ customEndpoints: endpoints.filter((x) => x.id !== e.id) })}>
+                    <button className="ml-auto text-subtle hover:text-danger" aria-label={`Remove ${e.name}`} onClick={() => {
+                        set({ customEndpoints: endpoints.filter((x) => x.id !== e.id) })
+                        if (canEdit && statuses[e.id]?.configured) api.removeKey(e.id).then(refresh, () => {})
+                      }}>
                       <Trash2 className="size-4" />
                     </button>
                   </li>

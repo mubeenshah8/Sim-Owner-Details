@@ -21,8 +21,11 @@ export interface Message {
   thinking?: string
   tools?: string[]
   image?: { prompt: string; seed: number }
-  status?: 'streaming' | 'done' | 'stopped'
+  status?: 'streaming' | 'done' | 'stopped' | 'error'
   editedAt?: number
+  /** True when produced by a real provider through the server, not the demo engine. */
+  live?: boolean
+  error?: string
 }
 
 export interface Conversation {

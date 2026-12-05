@@ -1,9 +1,9 @@
 /**
- * MOCK MODEL CATALOGUE
- * --------------------
- * Configurable placeholder data used until real APIs are connected.
- * Context lengths, tiers and capabilities here are illustrative values —
- * edit them to match the providers you actually configure on the server.
+ * MODEL CATALOGUE
+ * ---------------
+ * `apiModel` is the id the server sends to the provider. Edit it to use a
+ * different model your key has access to. Context sizes and capability
+ * badges are display values for the UI.
  */
 
 export type ProviderId = 'openai' | 'anthropic' | 'google' | 'custom'
@@ -51,7 +51,7 @@ export const MODELS: ModelDef[] = [
     description: 'Deepest reasoning for complex, long-horizon work.',
     contextTokens: 200_000,
     maxOutputTokens: 32_000,
-    supportsTemperature: true,
+    supportsTemperature: false,
     capabilities: ['vision', 'files', 'web', 'code', 'reasoning'],
     speed: 1,
     intelligence: 3,
@@ -66,7 +66,7 @@ export const MODELS: ModelDef[] = [
     description: 'Balanced intelligence and speed for everyday work.',
     contextTokens: 200_000,
     maxOutputTokens: 64_000,
-    supportsTemperature: true,
+    supportsTemperature: false,
     capabilities: ['vision', 'files', 'web', 'code', 'reasoning'],
     speed: 2,
     intelligence: 3,
@@ -80,7 +80,7 @@ export const MODELS: ModelDef[] = [
     description: 'Fast, lightweight answers and quick edits.',
     contextTokens: 200_000,
     maxOutputTokens: 8_000,
-    supportsTemperature: true,
+    supportsTemperature: false,
     capabilities: ['vision', 'files', 'code'],
     speed: 3,
     intelligence: 2,
@@ -143,11 +143,11 @@ export const MODELS: ModelDef[] = [
   },
   {
     id: 'local-llama',
-    name: 'Local Model',
+    name: 'Custom Model',
     provider: 'custom',
     apiModel: 'llama-3.3-70b-instruct',
     tier: 'fast',
-    description: 'Any OpenAI-compatible endpoint you host yourself.',
+    description: 'Your OpenAI-compatible endpoint (Ollama, vLLM, LM Studio, OpenRouter…).',
     contextTokens: 128_000,
     maxOutputTokens: 4_000,
     supportsTemperature: true,

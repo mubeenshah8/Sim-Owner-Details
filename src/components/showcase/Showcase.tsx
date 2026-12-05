@@ -195,7 +195,7 @@ export function Showcase() {
       <main className="relative mx-auto max-w-[1240px] px-5 pb-24">
         <section className="pt-16 pb-14 sm:pt-24 sm:pb-20">
           <div className="inline-flex h-7 items-center gap-2 rounded-full border border-white/10 bg-white/[0.03] px-3 text-[0.75rem] text-zinc-400">
-            <span className="size-1.5 rounded-full bg-emerald-400" /> 5 concepts · fully interactive · demo mode
+            <span className="size-1.5 rounded-full bg-emerald-400" /> 5 concepts · fully interactive · live AI or labelled demo
           </div>
           <h1 className="mt-6 max-w-[16ch] text-[clamp(40px,6.4vw,76px)] leading-[1.02] font-semibold tracking-[-0.035em]">
             Five ways to talk to intelligence.

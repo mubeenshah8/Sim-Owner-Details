@@ -19,6 +19,7 @@ import { useT } from '@/lib/i18n'
 import { modelById } from '@/config/models'
 import { cn, formatBytes, uid } from '@/lib/utils'
 import type { Attachment } from '@/lib/types'
+import { rememberFile } from '@/lib/files'
 import { IconButton, Menu, MenuContent, MenuItem, MenuSeparator, MenuTrigger, Tooltip } from '@/components/ui'
 import { ModelSelector } from './ModelSelector'
 import { useActiveConversation, useConcept } from './scope'
@@ -131,8 +132,10 @@ export function Composer({ hero }: { hero?: boolean }) {
       }
       const isImg = f.type.startsWith('image/')
       if (isImg && !m.capabilities.includes('vision')) toast(`${m.name} can’t view images — attached anyway`, 'error')
+      const id = uid()
+      rememberFile(id, f)
       next.push({
-        id: uid(),
+        id,
         name: f.name,
         size: f.size,
         mime: f.type,

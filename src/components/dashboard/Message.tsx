@@ -1,5 +1,6 @@
 import { memo, useState } from 'react'
 import {
+  AlertTriangle,
   Brain,
   Check,
   ChevronDown,
@@ -240,12 +241,21 @@ export const MessageView = memo(function MessageView({ m, cid, isLast }: { m: Ms
           <span className={cn('text-[0.8125rem] font-semibold text-fg', concept === 'nebula' && 'font-mono text-[0.7188rem] tracking-wider uppercase')}>
             {model.name}
           </span>
-          <Tooltip content="Generated locally by the demo engine — not a real model output">
-            <span>
-              <Badge className="cursor-help">SIMULATED</Badge>
-            </span>
-          </Tooltip>
+          {m.live ? (
+            <Tooltip content={`Real reply from ${model.apiModel} via your server`}>
+              <span>
+                <Badge color="#16a34a" className="cursor-help">LIVE</Badge>
+              </span>
+            </Tooltip>
+          ) : (
+            <Tooltip content="Generated locally by the demo engine — not a real model output">
+              <span>
+                <Badge className="cursor-help">SIMULATED</Badge>
+              </span>
+            </Tooltip>
+          )}
           {m.status === 'stopped' && <Badge color="#d97706">STOPPED</Badge>}
+          {m.status === 'error' && <Badge color="#dc2626">ERROR</Badge>}
         </div>
 
         {m.tools && m.tools.length > 0 && (
@@ -269,6 +279,18 @@ export const MessageView = memo(function MessageView({ m, cid, isLast }: { m: Ms
         ) : (
           <>
             {m.image && <GeneratedImage seed={m.image.seed} prompt={m.image.prompt} />}
+            {m.status === 'error' && (
+              <div role="alert" className="mb-2 flex items-start gap-2 rounded-ui border border-red-500/30 bg-red-500/8 px-3 py-2.5 text-[0.8125rem] text-fg">
+                <AlertTriangle className="mt-0.5 size-4 shrink-0 text-red-500" />
+                <div className="min-w-0 flex-1">
+                  <div className="font-medium">The reply failed</div>
+                  <div className="mt-0.5 break-words text-muted">{m.error}</div>
+                </div>
+                <Button size="xs" variant="outline" onClick={() => regenerate(cid, m.id)}>
+                  <RefreshCw className="size-3" /> Retry
+                </Button>
+              </div>
+            )}
             <Markdown
               text={m.content}
               className={cn(
