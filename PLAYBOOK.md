@@ -1,6 +1,6 @@
-# Stick To It — daily Shorts playbook
+# Glow Stick Motivation — daily Shorts playbook
 
-Channel: **Hulk Desi Stories** (being rebranded to "Stick To It"), Google account hulkdesistories@gmail.com.
+Channel: **Glow Stick Motivation** (formerly Hulk Desi Stories), Google account hulkdesistories@gmail.com.
 Uploads go through the **Windsor.ai** connector: connector `youtube`, account id `190274`
 (channel id UCIOxm2KpTP8_Z4UHqxBHaLQ). Never upload to any other channel (not "Mubeen Reels").
 
