@@ -39,11 +39,12 @@ Keep the elbow/knee joints bending the natural way.
    title ending in `#shorts` (max 100 chars), description (hook line + the 3 verdicts + CTA + 5 hashtags), 8–10 tags,
    `made_for_kids=false`, `privacy_status=private`, `category_id=22`, and `publish_at` from the schedule below.
 
+3. `update_video_thumbnail` with the raw thumbnail URL.
+4. Append a row to `log.csv`, commit, push.
+
 ## Schedule (chosen for reach; audience = US/UK English)
 - Target time is US Eastern (America/New_York), just before the evening Shorts peak:
   Mon–Fri **6:00 PM ET**, Sat–Sun **1:00 PM ET**.
 - Each run schedules ONE video for the next ET calendar day after the latest `publish_et` in `log.csv`.
 - Write `publish_at` with the correct New York offset for that date (-05:00 in winter, -04:00 during US daylight time,
   2nd Sunday of March to 1st Sunday of November).
-3. `update_video_thumbnail` with the raw thumbnail URL.
-4. Append a row to `log.csv`, commit, push.
