@@ -48,3 +48,10 @@ Keep the elbow/knee joints bending the natural way.
 - Each run schedules ONE video for the next ET calendar day after the latest `publish_et` in `log.csv`.
 - Write `publish_at` with the correct New York offset for that date (-05:00 in winter, -04:00 during US daylight time,
   2nd Sunday of March to 1st Sunday of November).
+
+## Upload queue (shorts/QUEUE.json)
+On 2026-12-23 a batch of 50 finished, quality-checked Shorts (2026-12-24 .. 2027-02-11, one per day) was pushed to
+`shorts/` with their metadata in `shorts/QUEUE.json` (in order). Windsor's free plan allows 1 YouTube upload per day,
+so each daily run uploads queued items in order (as many as Windsor allows, usually one) instead of rendering a new
+video, logs each one, and removes it from the queue. When the queue is empty, delete QUEUE.json and go back to
+making a new video every day. The batch renderer lives in `tools/batch/` (engine.py, gfx.py, acts.py, concepts.py).
